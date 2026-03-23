@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>FUEL_SYNC</title>
+    
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#020617">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2983/2983790.png">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Inter:wght@400;600;800&display=swap');
+        body { font-family: 'Inter', sans-serif; background: #020617; color: #f8fafc; overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
+        .digital { font-family: 'Orbitron', sans-serif; }
+        .stat-card { background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(56, 189, 248, 0.2); border-radius: 1.5rem; }
+        .glow-text { text-shadow: 0 0 15px rgba(56, 189, 248, 0.5); }
+        input[type="number"] { -moz-appearance: textfield; }
+        input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    </style>
+</head>
+<body class="min-h-screen p-4 flex justify-center items-start">
+
+    <div class="w-full max-w-md space-y-4">
+        
+        <div id="permissionGuide" class="hidden bg-red-500/20 border border-red-500/50 p-4 rounded-2xl text-sm mb-4">
+            <p class="font-bold text-red-400 mb-1">⚠️ Pristup lokaciji je odbijen!</p>
+            <p class="text-red-200/70 text-xs mb-2">Dopustite lokaciju u postavkama preglednika/aplikacije kako bi praćenje radilo.</p>
+            <button onclick="location.reload()" class="w-full bg-red-500/40 py-2 rounded-lg font-bold text-xs">OSVJEŽI</button>
+        </div>
+
+        <div class="flex justify-between items-end px-2">
+            <div>
+                <h1 class="text-2xl font-black text-sky-400 tracking-tighter italic">FUEL_SYNC</h1>
+                <p id="statusLabel" class="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Spreman za polazak</p>
+            </div>
+            <div id="clock" class="digital text-slate-400 text-sm">00:00:00</div>
+        </div>
+
+        <div class="stat-card p-8 text-center relative overflow-hidden shadow-2xl shadow-sky-500/10">
+            <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-sky-500 to-transparent"></div>
+            <p class="text-xs text-slate-500 uppercase font-bold mb-2">Trošak goriva</p>
+            <div class="flex justify-center items-baseline gap-2">
+                <span class="text-3xl font-bold text-sky-500">€</span>
+                <span id="totalEuro" class="digital text-6xl font-bold text-white glow-text">0.00</span>
+            </div>
+            <div class="grid grid-cols-2 gap-4 mt-8 border-t border-slate-800 pt-6">
+                <div>
+                    <p class="text-[10px] text-slate-500 uppercase mb-1">Potrošeno litara</p>
+                    <p class="text-xl font-bold text-slate-200"><span id="totalLiters">0.00</span> L</p>
+                </div>
+                <div>
+                    <p class="text-[10px] text-slate-500 uppercase mb-1">Udaljenost</p>
+                    <p class="text-xl font-bold text-slate-200"><span id="distance">0.00</span> km</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+            <div class="stat-card p-4 flex flex-col items-center justify-center">
+                <span class="text-[10px] text-slate-500 uppercase mb-1">Brzina</span>
+                <div class="flex items-baseline gap-1">
+                    <span id="speed" class="digital text-4xl text-emerald-400">0</span>
+                    <span class="text-[10px] text-slate-500 uppercase">km/h</span>
+                </div>
+            </div>
+            <div class="space-y-2">
+                <div class="bg-slate-900/50 rounded-xl p-2 border border-slate-800">
+                    <label class="block text-[9px] text-slate-500 uppercase ml-1">Cijena €/L</label>
+                    <input type="number" id="fuelPrice" value="1.54" step="0.01" class="w-full bg-transparent text-sky-400 font-bold outline-none px-1">
+                </div>
+                <div class="bg-slate-900/50 rounded-xl p-2 border border-slate-800">
+                    <label class="block text-[9px] text-slate-500 uppercase ml-1">L/100km</label>
+                    <input type="number" id="avgConsumption" value="6.5" step="0.1" class="w-full bg-transparent text-sky-400 font-bold outline-none px-1">
+                </div>
+            </div>
+        </div>
+
+        <div class="space-y-3 pt-4">
+            <button id="startBtn" class="w-full bg-sky-600 hover:bg-sky-500 text-white py-5 rounded-2xl font-black text-xl tracking-tighter transition-all active:scale-95 shadow-lg shadow-sky-600/20 uppercase">
+                Započni vožnju
+            </button>
+            <div class="flex gap-2">
+                <button id="resetBtn" class="flex-1 bg-slate-800 py-3 rounded-xl text-xs font-bold text-slate-400 uppercase tracking-widest">Poništi</button>
+                <button id="simBtn" class="flex-1 bg-amber-600/20 border border-amber-600/30 py-3 rounded-xl text-xs font-bold text-amber-500 uppercase tracking-widest">Simuliraj</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- PWA REGISTRACIJA ---
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js');
+        }
+
+        let watchId = null;
+        let totalDistance = 0;
+        let lastPos = null;
+        let isSimulating = false;
+        let simInterval = null;
+
+        const el = {
+            euro: document.getElementById('totalEuro'),
+            liters: document.getElementById('totalLiters'),
+            dist: document.getElementById('distance'),
+            speed: document.getElementById('speed'),
+            price: document.getElementById('fuelPrice'),
+            cons: document.getElementById('avgConsumption'),
+            start: document.getElementById('startBtn'),
+            status: document.getElementById('statusLabel'),
+            guide: document.getElementById('permissionGuide')
+        };
+
+        setInterval(() => {
+            document.getElementById('clock').textContent = new Date().toLocaleTimeString('hr-HR', {hour12:false});
+        }, 1000);
+
+        function updateMath() {
+            const consumption = parseFloat(el.cons.value) || 0;
+            const price = parseFloat(el.price.value) || 0;
+            const liters = (totalDistance * consumption) / 100;
+            const cost = liters * price;
+
+            el.dist.textContent = totalDistance.toFixed(2);
+            el.liters.textContent = liters.toFixed(2);
+            el.euro.textContent = cost.toFixed(2);
+        }
+
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2-lat1) * Math.PI / 180;
+            const dLon = (lon2-lon1) * Math.PI / 180;
+            const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180) * Math.cos(lat2*Math.PI/180) * Math.sin(dLon/2)**2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        }
+
+        function startTracking() {
+            if (isSimulating) toggleSimulation();
+            el.guide.classList.add('hidden');
+            
+            watchId = navigator.geolocation.watchPosition(
+                (pos) => {
+                    el.status.textContent = "Praćenje aktivno 🛰️";
+                    el.status.className = "text-[10px] text-emerald-400 uppercase tracking-widest font-bold";
+                    
+                    const { latitude, longitude, speed } = pos.coords;
+                    el.speed.textContent = speed ? Math.round(speed * 3.6) : "0";
+
+                    if (lastPos) {
+                        const d = calculateDistance(lastPos.lat, lastPos.lon, latitude, longitude);
+                        if (d > 0.003) { // 3 metra filter za stabilnost
+                            totalDistance += d;
+                            updateMath();
+                        }
+                    }
+                    lastPos = { lat: latitude, lon: longitude };
+                },
+                (err) => {
+                    if (err.code === 1) el.guide.classList.remove('hidden');
+                    el.status.textContent = "GPS Greška ❌";
+                    stopTracking();
+                },
+                { enableHighAccuracy: true, maximumAge: 1000 }
+            );
+
+            el.start.textContent = "Zaustavi";
+            el.start.className = "w-full bg-red-600 text-white py-5 rounded-2xl font-black text-xl tracking-tighter transition-all uppercase";
+        }
+
+        function stopTracking() {
+            if (watchId) navigator.geolocation.clearWatch(watchId);
+            watchId = null;
+            el.speed.textContent = "0";
+            el.start.textContent = "Započni vožnju";
+            el.start.className = "w-full bg-sky-600 text-white py-5 rounded-2xl font-black text-xl tracking-tighter transition-all uppercase";
+            el.status.textContent = "Spreman...";
+            el.status.className = "text-[10px] text-slate-500 uppercase tracking-widest font-bold";
+            lastPos = null;
+        }
+
+        function toggleSimulation() {
+            if (isSimulating) {
+                clearInterval(simInterval);
+                isSimulating = false;
+                stopTracking();
+            } else {
+                if (watchId) stopTracking();
+                isSimulating = true;
+                el.status.textContent = "Simulacija vožnje (90km/h) 🚗";
+                el.status.className = "text-[10px] text-amber-500 uppercase tracking-widest font-bold";
+                el.speed.textContent = "90";
+                simInterval = setInterval(() => {
+                    totalDistance += 0.025; 
+                    updateMath();
+                }, 1000);
+            }
+        }
+
+        el.start.addEventListener('click', () => watchId ? stopTracking() : startTracking());
+        document.getElementById('simBtn').addEventListener('click', toggleSimulation);
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            totalDistance = 0;
+            lastPos = null;
+            updateMath();
+        });
+
+    </script>
+</body>
+</html>
